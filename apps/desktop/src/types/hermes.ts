@@ -668,6 +668,7 @@ export interface SessionResumeResponse {
       question: string
     }>
     request_id?: string
+    tool_id?: string
   }
   info?: SessionRuntimeInfo
   message_count: number

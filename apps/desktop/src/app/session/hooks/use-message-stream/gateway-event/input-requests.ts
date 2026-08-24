@@ -72,7 +72,7 @@ export function handleInputRequestEvent(ctx: GatewayEventContext): boolean {
               }))
             },
             name: 'clarify',
-            tool_id: requestId
+            tool_id: typeof payload?.tool_id === 'string' && payload.tool_id ? payload.tool_id : requestId
           },
           'running',
           event.type,
@@ -117,7 +117,7 @@ export function handleInputRequestEvent(ctx: GatewayEventContext): boolean {
           {
             args: { choices, ...(multiSelect ? { multi_select: true } : {}), question, request_id: requestId },
             name: 'clarify',
-            tool_id: requestId
+            tool_id: typeof payload?.tool_id === 'string' && payload.tool_id ? payload.tool_id : requestId
           },
           'running',
           event.type,

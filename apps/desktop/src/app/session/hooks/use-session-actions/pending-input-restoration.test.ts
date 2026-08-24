@@ -63,7 +63,8 @@ describe('restorePendingClarify', () => {
         choices: ['staging', 'production'],
         multi_select: false,
         question: 'Which deployment target?',
-        request_id: 'request-single'
+        request_id: 'request-single',
+        tool_id: 'call-1'
       }
     } as unknown as SessionResumeResponse
 
@@ -82,7 +83,8 @@ describe('restorePendingClarify', () => {
           { choices: ['red', 'blue'], multi_select: false, qid: 'q0', question: 'Color?' },
           { choices: null, multi_select: false, qid: 'q1', question: 'Name?' }
         ],
-        request_id: 'request-batch'
+        request_id: 'request-batch',
+        tool_id: 'call-1'
       }
     } as unknown as SessionResumeResponse
 

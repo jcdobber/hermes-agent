@@ -314,7 +314,8 @@ export function bindPendingClarifyFromResume(
     multiSelect: pending.multi_select === true,
     question: typeof pending.question === 'string' ? pending.question : undefined,
     questions: questions.length > 0 ? questions.map(question => question.question) : undefined,
-    requestId: pending.request_id
+    requestId: pending.request_id,
+    toolCallId: typeof pending.tool_id === 'string' ? pending.tool_id : undefined
   })
 }
 
