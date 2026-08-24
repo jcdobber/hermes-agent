@@ -11,10 +11,10 @@ import { $activeSessionId } from '@/store/session'
 
 import { ClarifyTool, readClarifyBatchResult, readClarifyResult } from './clarify-tool'
 
-// The live pending card only renders while its message is running. Force that so
-// keyboard-navigation tests can exercise ClarifyToolPending directly.
+const assistantUiState = vi.hoisted(() => ({ messageRunning: true }))
+
 vi.mock('@assistant-ui/react', () => ({
-  useAuiState: () => true
+  useAuiState: () => assistantUiState.messageRunning
 }))
 
 afterEach(() => {
@@ -22,6 +22,7 @@ afterEach(() => {
   clearClarifyRequest()
   $activeSessionId.set(null)
   $gateway.set(null)
+  assistantUiState.messageRunning = true
   vi.clearAllMocks()
 })
 
@@ -89,6 +90,33 @@ function renderLiveClarify({ multiSelect = false }: { multiSelect?: boolean } = 
 }
 
 describe('ClarifyTool choice selection', () => {
+  it('keeps a pending gateway question interactive after message hydration settles', () => {
+    assistantUiState.messageRunning = false
+
+    renderLiveClarify()
+
+    expect(screen.getByText('Which deployment target?')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /staging/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /production/ })).toBeTruthy()
+  })
+
+  it('does not revive an older question when another gateway request is pending', () => {
+    assistantUiState.messageRunning = false
+    $activeSessionId.set('session-1')
+    setClarifyRequest({
+      choices: ['yes', 'no'],
+      multiSelect: false,
+      question: 'Continue with the newer request?',
+      requestId: 'req-newer',
+      sessionId: 'session-1'
+    })
+
+    renderClarify(<ClarifyTool {...liveClarifyProps()} />)
+
+    expect(screen.queryByText('Which deployment target?')).toBeNull()
+    expect(screen.queryByRole('button', { name: /staging/ })).toBeNull()
+  })
+
   it('selects independently, deselects and submits multi-select choices as a JSON array', async () => {
     const request = renderLiveClarify({ multiSelect: true })
     const staging = screen.getByRole('button', { name: /staging/ })
