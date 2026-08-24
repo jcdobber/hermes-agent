@@ -64,6 +64,7 @@ export function handleInputRequestEvent(ctx: GatewayEventContext): boolean {
           sessionId,
           {
             args: {
+              request_id: requestId,
               questions: questions.map(q => ({
                 choices: q.choices ?? undefined,
                 multi_select: q.multiSelect || undefined,
@@ -114,7 +115,7 @@ export function handleInputRequestEvent(ctx: GatewayEventContext): boolean {
         upsertToolCall(
           sessionId,
           {
-            args: { choices, ...(multiSelect ? { multi_select: true } : {}), question },
+            args: { choices, ...(multiSelect ? { multi_select: true } : {}), question, request_id: requestId },
             name: 'clarify',
             tool_id: requestId
           },

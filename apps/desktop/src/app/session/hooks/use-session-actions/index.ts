@@ -6,11 +6,16 @@ import { graftRefreshedTailOntoBackfill } from '@/app/chat/transcript-backfill'
 import { revealTreePane } from '@/components/pane-shell/tree/store'
 import { deleteSession, getAllSessionMessages, getLatestSessionMessages, setSessionArchived } from '@/hermes'
 import { useI18n } from '@/i18n'
-import { type ChatMessage, preserveLocalAssistantErrors, toChatMessages } from '@/lib/chat-messages'
+import {
+  bindPendingClarifyIdentity,
+  type ChatMessage,
+  preserveLocalAssistantErrors,
+  toChatMessages
+} from '@/lib/chat-messages'
 import { isMissingRpcMethod } from '@/lib/gateway-rpc'
 import { recoverInFlightTurnJournal } from '@/lib/inflight-turn-journal'
 import { setSessionYolo } from '@/lib/yolo-session'
-import { normalizeChoices, setClarifyRequest } from '@/store/clarify'
+import { normalizeChoices, normalizeQuestions, setClarifyRequest } from '@/store/clarify'
 import { migrateSessionDraft } from '@/store/composer'
 import { clearQueuedPrompts, migrateQueuedPrompts } from '@/store/composer-queue'
 import { $gatewaySwitching } from '@/store/gateway-switch'
@@ -242,13 +247,40 @@ function restorePendingApproval(response: SessionResumeResponse, sessionId: stri
   return true
 }
 
-function restorePendingClarify(response: SessionResumeResponse, sessionId: string): boolean {
+export function restorePendingClarify(response: SessionResumeResponse, sessionId: string): boolean {
   // Same replay class as pending_approval: the clarify.request event was
   // emitted while this client's transport was detached, so without the resume
   // snapshot the question stays invisible until it times out server-side.
   const pending = response.pending_clarify
 
-  if (!pending || typeof pending.request_id !== 'string' || typeof pending.question !== 'string') {
+  if (!pending || typeof pending.request_id !== 'string') {
+    return false
+  }
+
+  const questions = normalizeQuestions(pending.questions)
+
+  if (questions.length > 0) {
+    const lockedAnswers =
+      typeof pending.answers === 'object' && pending.answers !== null
+        ? Object.fromEntries(
+            Object.entries(pending.answers).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+          )
+        : undefined
+
+    setClarifyRequest({
+      choices: null,
+      lockedAnswers,
+      multiSelect: false,
+      question: '',
+      questions,
+      requestId: pending.request_id,
+      sessionId
+    })
+
+    return true
+  }
+
+  if (typeof pending.question !== 'string') {
     return false
   }
 
@@ -256,13 +288,34 @@ function restorePendingClarify(response: SessionResumeResponse, sessionId: strin
 
   setClarifyRequest({
     choices: choices.length > 0 ? choices : null,
-    multiSelect: pending.multi_select === true,
+    multiSelect: pending.multi_select === true && choices.length > 0,
     question: pending.question,
     requestId: pending.request_id,
     sessionId
   })
 
   return true
+}
+
+export function bindPendingClarifyFromResume(
+  messages: ChatMessage[],
+  response: Pick<SessionResumeResponse, 'pending_clarify'>
+): ChatMessage[] {
+  const pending = response.pending_clarify
+
+  if (!pending || typeof pending.request_id !== 'string') {
+    return messages
+  }
+
+  const questions = normalizeQuestions(pending.questions)
+
+  return bindPendingClarifyIdentity(messages, {
+    choices: normalizeChoices(pending.choices),
+    multiSelect: pending.multi_select === true,
+    question: typeof pending.question === 'string' ? pending.question : undefined,
+    questions: questions.length > 0 ? questions.map(question => question.question) : undefined,
+    requestId: pending.request_id
+  })
 }
 
 function normalizeNewChatWorkspaceTarget(target: NewChatWorkspaceTarget): NewChatWorkspaceTarget {
@@ -962,6 +1015,8 @@ export function useSessionActions({
                 )
               }
 
+              activatedMessages = bindPendingClarifyFromResume(activatedMessages, activated)
+
               const activatedState = updateSessionState(
                 cachedRuntimeId,
                 state => ({
@@ -1261,10 +1316,12 @@ export function useSessionActions({
 
         // Prefetch-hit fast path: reuse the live array when neither runtime
         // changes nor in-flight recovery changed the reconciled transcript.
-        const messagesForView =
+        const reconciledMessagesForView =
           inFlightRecovery.messages === currentMessages
             ? currentMessages
             : preserveLocalAssistantErrors(inFlightRecovery.messages, currentMessages)
+
+        const messagesForView = bindPendingClarifyFromResume(reconciledMessagesForView, resumed)
 
         // Fail-latch on the PRE-recovery transcript: an orphan journal tail
         // must not mask a lost transcript (a retry that reloads real history
